@@ -15,7 +15,7 @@ use emu_sdl::{open_controllers, refresh_controllers, run_session, ExitAction};
 use library::{format_play_time, load_cover_art, LibraryMeta};
 use nes_core::Nes;
 use sdl2::audio::AudioSpecDesired;
-use sdl2::controller::GameController;
+use sdl2::controller::{Axis, Button, GameController};
 use sdl2::event::Event;
 use sdl2::keyboard::Keycode;
 use sdl2::mouse::MouseButton;
@@ -35,6 +35,40 @@ enum FilterTab {
     Recent,
     Nes,
     Snes,
+}
+
+impl FilterTab {
+    fn prev(self) -> Self {
+        match self {
+            FilterTab::All => FilterTab::Snes,
+            FilterTab::Fav => FilterTab::All,
+            FilterTab::Recent => FilterTab::Fav,
+            FilterTab::Nes => FilterTab::Recent,
+            FilterTab::Snes => FilterTab::Nes,
+        }
+    }
+
+    fn next(self) -> Self {
+        match self {
+            FilterTab::All => FilterTab::Fav,
+            FilterTab::Fav => FilterTab::Recent,
+            FilterTab::Recent => FilterTab::Nes,
+            FilterTab::Nes => FilterTab::Snes,
+            FilterTab::Snes => FilterTab::All,
+        }
+    }
+}
+
+fn move_selection_up(selected: &mut usize, len: usize) {
+    if len > 0 {
+        *selected = if *selected == 0 { len - 1 } else { *selected - 1 };
+    }
+}
+
+fn move_selection_down(selected: &mut usize, len: usize) {
+    if len > 0 {
+        *selected = (*selected + 1) % len;
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -629,7 +663,7 @@ fn render_home_screen(
         UI_H,
         UI_W as i32 / 2,
         692,
-        "UP/DOWN or WHEEL: Browse  |  /: Search  |  ENTER or DBL-CLICK: Launch  |  C: Controller Setup  |  ESC: Quit",
+        "UP/DOWN or D-PAD: Browse  |  /: Search  |  ENTER or A: Launch  |  C or X: Controls  |  ESC: Quit",
         1,
         0x94A3B8,
     );
@@ -797,6 +831,8 @@ fn main() -> Result<(), String> {
     let mut hover_pos = (-1i32, -1i32);
     let mut ctrl_ui = ControllerUiState::default();
     let mut keys_down: HashSet<Keycode> = HashSet::new();
+    let mut stick_x: i8 = 0;
+    let mut stick_y: i8 = 0;
 
     'launcher: loop {
         canvas
@@ -933,16 +969,8 @@ fn main() -> Result<(), String> {
                                     selected = 0;
                                     scroll = 0;
                                 }
-                                Keycode::Up if !filtered.is_empty() => {
-                                    selected = if selected == 0 {
-                                        filtered.len() - 1
-                                    } else {
-                                        selected - 1
-                                    };
-                                }
-                                Keycode::Down if !filtered.is_empty() => {
-                                    selected = (selected + 1) % filtered.len();
-                                }
+                                Keycode::Up => move_selection_up(&mut selected, filtered.len()),
+                                Keycode::Down => move_selection_down(&mut selected, filtered.len()),
                                 _ => {}
                             }
                         } else {
@@ -966,16 +994,8 @@ fn main() -> Result<(), String> {
                                         };
                                     }
                                 }
-                                Keycode::Up if !filtered.is_empty() => {
-                                    selected = if selected == 0 {
-                                        filtered.len() - 1
-                                    } else {
-                                        selected - 1
-                                    };
-                                }
-                                Keycode::Down if !filtered.is_empty() => {
-                                    selected = (selected + 1) % filtered.len();
-                                }
+                                Keycode::Up => move_selection_up(&mut selected, filtered.len()),
+                                Keycode::Down => move_selection_down(&mut selected, filtered.len()),
                                 Keycode::PageUp if !filtered.is_empty() => {
                                     selected = selected.saturating_sub(11);
                                 }
@@ -983,24 +1003,12 @@ fn main() -> Result<(), String> {
                                     selected = (selected + 11).min(filtered.len() - 1);
                                 }
                                 Keycode::Left => {
-                                    tab = match tab {
-                                        FilterTab::All => FilterTab::Snes,
-                                        FilterTab::Fav => FilterTab::All,
-                                        FilterTab::Recent => FilterTab::Fav,
-                                        FilterTab::Nes => FilterTab::Recent,
-                                        FilterTab::Snes => FilterTab::Nes,
-                                    };
+                                    tab = tab.prev();
                                     selected = 0;
                                     scroll = 0;
                                 }
                                 Keycode::Right => {
-                                    tab = match tab {
-                                        FilterTab::All => FilterTab::Fav,
-                                        FilterTab::Fav => FilterTab::Recent,
-                                        FilterTab::Recent => FilterTab::Nes,
-                                        FilterTab::Nes => FilterTab::Snes,
-                                        FilterTab::Snes => FilterTab::All,
-                                    };
+                                    tab = tab.next();
                                     selected = 0;
                                     scroll = 0;
                                 }
@@ -1121,6 +1129,84 @@ fn main() -> Result<(), String> {
                             ctrl_ui.listening = None;
                             ctrl_ui.status_msg.clear();
                             screen = Screen::ControllerSetup;
+                        }
+                    }
+                    Event::ControllerButtonDown { button, .. } => match button {
+                        Button::DPadUp => move_selection_up(&mut selected, filtered.len()),
+                        Button::DPadDown => move_selection_down(&mut selected, filtered.len()),
+                        Button::DPadLeft | Button::LeftShoulder => {
+                            search_active = false;
+                            tab = tab.prev();
+                            selected = 0;
+                            scroll = 0;
+                        }
+                        Button::DPadRight | Button::RightShoulder => {
+                            search_active = false;
+                            tab = tab.next();
+                            selected = 0;
+                            scroll = 0;
+                        }
+                        Button::A | Button::Start => {
+                            if let Some(&rom_idx) = filtered.get(selected) {
+                                launch_rom = Some(roms[rom_idx].clone());
+                                break 'menu;
+                            }
+                        }
+                        Button::Y => {
+                            if let Some(&rom_idx) = filtered.get(selected) {
+                                let fav = library.toggle_favorite(&roms[rom_idx].key);
+                                status_msg = if fav {
+                                    format!("Added '{}' to Favorites", roms[rom_idx].name)
+                                } else {
+                                    format!("Removed '{}' from Favorites", roms[rom_idx].name)
+                                };
+                            }
+                        }
+                        Button::X | Button::Back => {
+                            search_active = false;
+                            ctrl_ui.listening = None;
+                            ctrl_ui.status_msg.clear();
+                            screen = Screen::ControllerSetup;
+                        }
+                        Button::B if search_active => {
+                            search_active = false;
+                        }
+                        _ => {}
+                    },
+                    Event::ControllerAxisMotion { axis, value, .. } => {
+                        let v = i32::from(value);
+                        const TRIG: i32 = 16_000;
+                        const RESET: i32 = 8_000;
+                        match axis {
+                            Axis::LeftY => {
+                                if v < -TRIG && stick_y != -1 {
+                                    stick_y = -1;
+                                    move_selection_up(&mut selected, filtered.len());
+                                } else if v > TRIG && stick_y != 1 {
+                                    stick_y = 1;
+                                    move_selection_down(&mut selected, filtered.len());
+                                } else if v.abs() < RESET {
+                                    stick_y = 0;
+                                }
+                            }
+                            Axis::LeftX => {
+                                if v < -TRIG && stick_x != -1 {
+                                    stick_x = -1;
+                                    search_active = false;
+                                    tab = tab.prev();
+                                    selected = 0;
+                                    scroll = 0;
+                                } else if v > TRIG && stick_x != 1 {
+                                    stick_x = 1;
+                                    search_active = false;
+                                    tab = tab.next();
+                                    selected = 0;
+                                    scroll = 0;
+                                } else if v.abs() < RESET {
+                                    stick_x = 0;
+                                }
+                            }
+                            _ => {}
                         }
                     }
                     _ => {}

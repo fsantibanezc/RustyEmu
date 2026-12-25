@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use emu_common::JoypadState;
 use emu_sdl::draw;
 use emu_sdl::input::{keycode_short_name, ControlButton, GamepadInput, InputConfig};
-use sdl2::controller::GameController;
+use sdl2::controller::{Button, GameController};
 use sdl2::event::Event;
 use sdl2::keyboard::Keycode;
 use sdl2::mouse::MouseButton;
@@ -52,6 +52,57 @@ pub enum ControllerUiAction {
 }
 
 impl ControllerUiState {
+    fn move_row_up(&mut self) {
+        self.selected_row = if self.selected_row == 0 {
+            ControlButton::ALL.len() - 1
+        } else {
+            self.selected_row - 1
+        };
+    }
+
+    fn move_row_down(&mut self) {
+        self.selected_row = (self.selected_row + 1) % ControlButton::ALL.len();
+    }
+
+    fn toggle_col(&mut self) {
+        self.selected_col = match self.selected_col {
+            BindColumn::Keyboard => BindColumn::Gamepad,
+            BindColumn::Gamepad => BindColumn::Keyboard,
+        };
+    }
+
+    fn start_listening(&mut self) {
+        self.listening = Some(ListenState {
+            player: self.active_player,
+            row: self.selected_row,
+            col: self.selected_col,
+        });
+        self.status_msg = match self.selected_col {
+            BindColumn::Keyboard => "Press any key (ESC to cancel)...".to_string(),
+            BindColumn::Gamepad => {
+                "Press any gamepad button or axis (ESC to cancel)...".to_string()
+            }
+        };
+    }
+
+    fn clear_selected_binding(&mut self, config: &mut InputConfig) {
+        let btn = ControlButton::ALL[self.selected_row];
+        match self.selected_col {
+            BindColumn::Keyboard => {
+                config.players[self.active_player].keys[self.selected_row] = None;
+            }
+            BindColumn::Gamepad => {
+                config.players[self.active_player].gamepad[self.selected_row] = None;
+            }
+        }
+        let _ = config.save();
+        self.status_msg = format!(
+            "Cleared P{} {} binding",
+            self.active_player + 1,
+            btn.short_label()
+        );
+    }
+
     pub fn handle_event(
         &mut self,
         event: &Event,
@@ -146,55 +197,28 @@ impl ControllerUiState {
                 ..
             } => match *k {
                 Keycode::Escape if !repeat => return ControllerUiAction::BackToHome,
-                Keycode::Up => {
-                    self.selected_row = if self.selected_row == 0 {
-                        ControlButton::ALL.len() - 1
-                    } else {
-                        self.selected_row - 1
-                    };
-                }
-                Keycode::Down => {
-                    self.selected_row = (self.selected_row + 1) % ControlButton::ALL.len();
-                }
-                Keycode::Left | Keycode::Right => {
-                    self.selected_col = match self.selected_col {
-                        BindColumn::Keyboard => BindColumn::Gamepad,
-                        BindColumn::Gamepad => BindColumn::Keyboard,
-                    };
-                }
+                Keycode::Up => self.move_row_up(),
+                Keycode::Down => self.move_row_down(),
+                Keycode::Left | Keycode::Right => self.toggle_col(),
                 Keycode::Tab if !repeat => {
                     self.active_player = 1 - self.active_player;
                 }
-                Keycode::Return if !repeat => {
-                    self.listening = Some(ListenState {
-                        player: self.active_player,
-                        row: self.selected_row,
-                        col: self.selected_col,
-                    });
-                    self.status_msg = match self.selected_col {
-                        BindColumn::Keyboard => "Press any key (ESC to cancel)...".to_string(),
-                        BindColumn::Gamepad => {
-                            "Press any gamepad button or axis (ESC to cancel)...".to_string()
-                        }
-                    };
-                }
+                Keycode::Return if !repeat => self.start_listening(),
                 Keycode::Backspace | Keycode::Delete if !repeat => {
-                    let btn = ControlButton::ALL[self.selected_row];
-                    match self.selected_col {
-                        BindColumn::Keyboard => {
-                            config.players[self.active_player].keys[self.selected_row] = None;
-                        }
-                        BindColumn::Gamepad => {
-                            config.players[self.active_player].gamepad[self.selected_row] = None;
-                        }
-                    }
-                    let _ = config.save();
-                    self.status_msg = format!(
-                        "Cleared P{} {} binding",
-                        self.active_player + 1,
-                        btn.short_label()
-                    );
+                    self.clear_selected_binding(config);
                 }
+                _ => {}
+            },
+            Event::ControllerButtonDown { button, .. } => match *button {
+                Button::B => return ControllerUiAction::BackToHome,
+                Button::DPadUp => self.move_row_up(),
+                Button::DPadDown => self.move_row_down(),
+                Button::DPadLeft | Button::DPadRight => self.toggle_col(),
+                Button::LeftShoulder | Button::RightShoulder => {
+                    self.active_player = 1 - self.active_player;
+                }
+                Button::A => self.start_listening(),
+                Button::X => self.clear_selected_binding(config),
                 _ => {}
             },
             Event::MouseButtonDown {
