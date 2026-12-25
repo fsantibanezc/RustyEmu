@@ -1,0 +1,13 @@
+[package]
+name = "emu-launcher"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+emu-common.workspace = true
+emu-sdl.workspace = true
+nes-core.workspace = true
+snes-core.workspace = true
+sdl2.workspace = true
+

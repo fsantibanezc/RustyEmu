@@ -1,0 +1,32 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/emu-common",
+    "crates/emu-sdl",
+    "crates/nes-core",
+    "crates/nes-emu",
+    "crates/snes-core",
+    "crates/snes-emu",
+    "crates/emu-launcher",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+emu-common = { path = "crates/emu-common" }
+emu-sdl = { path = "crates/emu-sdl" }
+nes-core = { path = "crates/nes-core" }
+snes-core = { path = "crates/snes-core" }
+sdl2 = { version = "0.37", default-features = false }
+serde = { version = "1.0", features = ["derive"] }
+bincode = "1.3"
+thiserror = "2.0"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+

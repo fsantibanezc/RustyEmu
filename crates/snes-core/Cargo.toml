@@ -1,0 +1,11 @@
+[package]
+name = "snes-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+emu-common.workspace = true
+serde.workspace = true
+bincode.workspace = true
+

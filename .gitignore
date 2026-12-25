@@ -1,0 +1,23 @@
+# Build artifacts
+/target/
+**/*.rs.bk
+
+# ROMs, saves, and save states (excluded from repo)
+/roms/
+*.nes
+*.sfc
+*.smc
+*.sav
+*.state
+*.state[0-9]
+*.thumb[0-9]
+
+# Local user configs
+controls.cfg
+settings.cfg
+library.cfg
+
+# OS / Editor
+.DS_Store
+*.swp
+*~

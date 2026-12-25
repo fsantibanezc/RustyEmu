@@ -1,0 +1,10 @@
+[package]
+name = "emu-sdl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+emu-common.workspace = true
+sdl2.workspace = true
+
