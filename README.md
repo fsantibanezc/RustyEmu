@@ -67,6 +67,23 @@ cd RustyEmu
 cargo build --release --workspace
 ```
 
+### Option B: Build & Install `.deb` Package (Debian / Ubuntu)
+
+After cloning the repository and installing the prerequisites above (plus `dpkg-dev` if you want automatic shared-library dependency resolution), build and install the `.deb` package:
+
+```bash
+./scripts/build-deb.sh
+sudo apt install ./target/rustyemu_0.1.0_amd64.deb
+```
+
+This installs `emu-launcher`, `nes-emu`, and `snes-emu` to `/usr/bin/` along with a desktop menu entry and icon. Once installed, you can launch **RustyEmu** from your application menu or run:
+
+```bash
+emu-launcher --roms path/to/roms
+nes-emu path/to/game.nes --scale 3
+snes-emu path/to/game.sfc --scale 3
+```
+
 ### 3. Add Your ROMs (Not Included)
 
 Place your legally owned ROMs in:
